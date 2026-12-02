@@ -13,11 +13,11 @@ Run in a desktop session that has a system tray and a notification service. Use 
 | --- | --- |
 | Pet and input | Keep a text editor focused. Start Petling. Click within its transparent corners and confirm the editor receives the clicks. Click the pet and its bubble, then type in the editor. Drag the pet somewhere new and reopen the app. |
 | Tray | Use Show, Hide, Pause / resume, Quick add, Preferences and Quit. Close the pet via the window manager and confirm that only the pet hides. |
-| Hidden scheduler | Hide Petling. Open Quick add with Alt+Space, create an item for one minute later and wait for the OS notification within one 20-second scheduler tick. Show Petling and confirm the item is available in its bubble. |
+| Hidden scheduler | Hide Petling. Open Quick add with Alt+Space, create an item for one minute later and wait for the OS notification near the scheduled second. Show Petling and confirm the item is available in its bubble. |
 | Escalation | Create an item and leave it unhandled. Confirm the initial hop and actions, then top-center position and enlarged pet at two minutes, then return home with a badge at five minutes. Confirm input and keyboard focus still reach the foreground app. |
 | Actions | Use Snooze with each offered duration and verify it fires again. Complete an occurrence and check the celebration. Dismiss a separate occurrence. Verify the correct action and level in the SQLite logs. |
 | Quiet and idle behavior | Span the current time with quiet hours, then create an ordinary item and a critical deadline. Check that only the deadline alerts, capped at L1. Wait five minutes without input with a periodic reminder due, then return and check for a single catch-up. |
-| Preferences | Save quiet hours, work hours, pet size, reduced motion, chime and a focus pin. Reopen and restart. Check that the pin and size are visible and reduced motion keeps the pet in place during L2. |
+| Preferences | Save quiet hours, work hours, pet size, reduced motion, chime and a focus pin. Use Test sound, then check delivery with the chime enabled and disabled. Reopen and restart. Check that the pin and size are visible and reduced motion keeps the pet in place during L2. |
 | Launch on login | Enable it, log out and back in, and verify there is one Petling instance. Disable it and repeat. |
 | Position recovery | Drag between monitors, restart, and check the saved position. Disconnect the saved monitor and confirm the pet returns to a reachable work area. |
 | Package and updater | Install the release package cleanly and launch from its desktop entry. For a configured release feed, install an update signed by the configured key and reopen. |
@@ -25,7 +25,7 @@ Run in a desktop session that has a system tray and a notification service. Use 
 
 The acceptance checks require native windows. A browser-only preview cannot establish click-through, tray behavior, global shortcuts or OS notification delivery.
 
-## Debian 13 amd64 test run
+## Debian 13 amd64 test run for v0.1.0
 
 The Tauri release build produced a Debian package. The bundled executable was extracted and exercised in an isolated X11 desktop with Openbox, an Xfce StatusNotifier tray, and Dunst. The system development libraries were staged in the test workspace.
 

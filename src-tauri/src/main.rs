@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod chime;
+
 use chrono::{Local, Utc};
 use petling_engine::{Engine, NewTask, Settings, Snapshot};
 use serde::Deserialize;
@@ -61,6 +64,8 @@ struct Runtime {
     presentation: Mutex<Presentation>,
     revision: AtomicU64,
     motion: AtomicU64,
+    #[cfg(windows)]
+    panel_open: Mutex<()>,
 }
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -202,6 +207,25 @@ fn update(
     Ok(snapshot)
 }
 
+#[tauri::command]
+fn preview_chime(window: WebviewWindow) -> Reply<()> {
+    play_chime(&window)
+}
+
+fn play_chime(window: &WebviewWindow) -> Reply<()> {
+    #[cfg(windows)]
+    {
+        let _ = window;
+        chime::play()
+    }
+    #[cfg(not(windows))]
+    {
+        window
+            .emit_to(window.label(), "pet:chime", ())
+            .map_err(str_error)
+    }
+}
+
 fn publish(app: &AppHandle, snapshot: &Snapshot) {
     let Ok(window) = pet(app) else { return };
     let runtime = app.state::<Runtime>();
@@ -213,7 +237,9 @@ fn publish(app: &AppHandle, snapshot: &Snapshot) {
         if !state.ids.contains(&item.id) {
             let _ = app.emit("reminder:due", item);
             if visible && snapshot.settings.sound {
-                let _ = window.emit("pet:chime", ());
+                if let Err(error) = play_chime(&window) {
+                    eprintln!("Petling audio: {error}");
+                }
             }
         }
         if !visible && !state.hidden_notified.contains(&item.id) {
@@ -547,14 +573,21 @@ fn drag_end(app: AppHandle) -> Reply<()> {
     Ok(())
 }
 
-#[tauri::command]
+#[cfg_attr(windows, tauri::command(async))]
+#[cfg_attr(not(windows), tauri::command)]
 fn open_window(app: AppHandle, label: String) -> Reply<()> {
+    #[cfg(windows)]
+    let runtime = app.state::<Runtime>();
+    #[cfg(windows)]
+    let _guard = lock(&runtime.panel_open);
+
     let (title, width, height) = match label.as_str() {
         "quickadd" => ("Quick add · Petling", 360.0, 430.0),
         "settings" => ("Preferences · Petling", 390.0, 620.0),
         _ => return Err("Unknown Petling window.".into()),
     };
     let quick = label == "quickadd";
+    let windows_preferences = cfg!(windows) && !quick;
     let window = if let Some(window) = app.get_webview_window(&label) {
         window
     } else {
@@ -562,11 +595,11 @@ fn open_window(app: AppHandle, label: String) -> Reply<()> {
             .title(title)
             .inner_size(width, height)
             .min_inner_size(320.0, 320.0)
-            .focused(quick)
+            .focused(quick || windows_preferences)
             .visible(false)
-            .skip_taskbar(true)
+            .skip_taskbar(!windows_preferences)
             .resizable(true)
-            .always_on_top(quick)
+            .always_on_top(quick || windows_preferences)
             .build()
             .map_err(str_error)?
     };
@@ -596,7 +629,14 @@ fn open_window(app: AppHandle, label: String) -> Reply<()> {
             }
         }
     }
+    if windows_preferences {
+        window.center().map_err(str_error)?;
+    }
     window.show().map_err(str_error)?;
+    if windows_preferences {
+        window.unminimize().map_err(str_error)?;
+        window.set_focus().map_err(str_error)?;
+    }
     if quick {
         std::thread::spawn(move || {
             // Some window managers map the window after the show request returns.
@@ -611,6 +651,23 @@ fn open_window(app: AppHandle, label: String) -> Reply<()> {
         });
     }
     Ok(())
+}
+
+fn queue_open_window(app: &AppHandle, label: &'static str) -> Reply<()> {
+    let owned = app.clone();
+    let open = move || {
+        if let Err(error) = open_window(owned.clone(), label.into()) {
+            emit_error(&owned, error);
+        }
+    };
+    // WebView2 can deadlock when a new webview is built inside a UI callback.
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(open);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    app.run_on_main_thread(open).map_err(str_error)
 }
 
 #[tauri::command]
@@ -670,19 +727,16 @@ fn main() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
                     if event.state() == ShortcutState::Pressed {
-                        let app = app.clone();
-                        let owned = app.clone();
-                        let _ = app.run_on_main_thread(move || {
-                            if let Err(error) = open_window(owned.clone(), "quickadd".into()) {
-                                emit_error(&owned, error);
-                            }
-                        });
+                        if let Err(error) = queue_open_window(app, "quickadd") {
+                            emit_error(app, error);
+                        }
                     }
                 })
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            preview_chime,
             create_task,
             complete,
             snooze,
@@ -711,6 +765,8 @@ fn main() {
                 presentation: Mutex::default(),
                 revision: AtomicU64::new(0),
                 motion: AtomicU64::new(0),
+                #[cfg(windows)]
+                panel_open: Mutex::default(),
             });
             let window =
                 WebviewWindowBuilder::new(app, "pet", WebviewUrl::App("index.html".into()))
@@ -754,8 +810,8 @@ fn main() {
                     let result = match event.id().as_ref() {
                         "show" => show_pet(app),
                         "hide" => pet(app).and_then(|window| window.hide().map_err(str_error)),
-                        "add" => open_window(app.clone(), "quickadd".into()),
-                        "settings" => open_window(app.clone(), "settings".into()),
+                        "add" => queue_open_window(app, "quickadd"),
+                        "settings" => queue_open_window(app, "settings"),
                         "pause" => {
                             let paused =
                                 snapshot(app.state()).map(|snapshot| !snapshot.settings.paused);
@@ -784,6 +840,7 @@ fn main() {
             }
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
+                let tick_started = Utc::now().timestamp_millis();
                 let runtime = handle.state::<Runtime>();
                 let result = {
                     let mut engine = lock(&runtime.engine);
@@ -803,7 +860,9 @@ fn main() {
                     }
                     Err(error) => emit_error(&handle, error),
                 }
-                std::thread::sleep(Duration::from_secs(20));
+                let next_second = (tick_started.div_euclid(1_000) + 1) * 1_000;
+                let wait_ms = (next_second - Utc::now().timestamp_millis()).clamp(1, 1_000);
+                std::thread::sleep(Duration::from_millis(wait_ms as u64));
             });
             #[cfg(not(target_os = "linux"))]
             {

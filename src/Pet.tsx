@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { playChime } from './chime'
 import { listen } from '@tauri-apps/api/event'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
@@ -8,24 +9,6 @@ import { Character, Confetti } from './Character'
 import type { Pose } from './Character'
 
 const dueTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
-
-function playChime() {
-  const audio = new AudioContext()
-  for (const [index, frequency] of [523.25, 659.25, 783.99].entries()) {
-    const start = audio.currentTime + index * .09
-    const oscillator = audio.createOscillator()
-    const gain = audio.createGain()
-    oscillator.frequency.value = frequency
-    gain.gain.setValueAtTime(.0001, start)
-    gain.gain.exponentialRampToValueAtTime(.075, start + .025)
-    gain.gain.exponentialRampToValueAtTime(.0001, start + .29)
-    oscillator.connect(gain).connect(audio.destination)
-    oscillator.start(start)
-    oscillator.stop(start + .3)
-    if (index === 2) oscillator.onended = () => { void audio.close() }
-  }
-  if (audio.state === 'suspended') void audio.resume().catch(() => audio.close())
-}
 
 export function Pet() {
   const { data, loaded, error, setError } = useSnapshot()
@@ -73,7 +56,7 @@ export function Pet() {
       setIndex(0)
       setView(null)
     })
-    const chime = listen('pet:chime', playChime)
+    const chime = listen('pet:chime', () => { void playChime().catch(console.error) })
     return () => {
       clearTimeout(timer.current)
       void celebration.then(stop => stop())

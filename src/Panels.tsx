@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { playChime } from './chime'
 import { listen } from '@tauri-apps/api/event'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -146,6 +147,20 @@ function PreferencesForm({ initial }: { initial: Settings }) {
     }
   }
 
+  async function testSound() {
+    setMessage('')
+    try {
+      if (navigator.userAgent.includes('Windows')) {
+        await invoke('preview_chime')
+      } else {
+        await playChime()
+      }
+    } catch (error) {
+      setError(true)
+      setMessage(String(error))
+    }
+  }
+
   async function update() {
     setSaving(true)
     setMessage('')
@@ -179,6 +194,7 @@ function PreferencesForm({ initial }: { initial: Settings }) {
       </label>
       <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={value => change('reducedMotion', value)} />
       <Toggle label="Reminder chime" checked={settings.sound} onChange={value => change('sound', value)} />
+      <button type="button" onClick={() => void testSound()}>Test sound</button>
       <Toggle label="Launch on login" checked={settings.autostart} onChange={value => change('autostart', value)} />
     </div>
     {message && <p className={error ? 'form-error' : 'confirmation'} role={error ? 'alert' : 'status'}>{message}</p>}
