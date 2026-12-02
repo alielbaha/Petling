@@ -83,6 +83,7 @@ pub struct Task {
 pub struct Snapshot {
     pub reminders: Vec<Task>,
     pub today: Vec<Task>,
+    pub recurring: Vec<Task>,
     pub settings: Settings,
 }
 
@@ -363,11 +364,49 @@ impl Engine {
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             rows
         };
+        let mut repeating = self.0.prepare(
+            "SELECT t.id,t.title,t.notes,t.kind,t.critical,r.next_fire_at,t.escalation
+             FROM tasks t JOIN recurrences r ON r.task_id=t.id
+             WHERE r.active=1 AND r.type IN ('interval','daily_time')
+             ORDER BY r.next_fire_at,t.id",
+        )?;
+        let recurring = repeating
+            .query_map([], task)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(Snapshot {
             reminders,
             today,
+            recurring,
             settings,
         })
+    }
+
+    pub fn stop_recurring(&mut self, id: i64, now: i64) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let (active, level) = tx
+            .query_row(
+                "SELECT r.active,t.escalation FROM recurrences r JOIN tasks t ON t.id=r.task_id
+             WHERE t.id=?1 AND r.type IN ('interval','daily_time')",
+                [id],
+                |row| Ok((row.get::<_, bool>(0)?, row.get::<_, u8>(1)?)),
+            )
+            .optional()?
+            .ok_or(Error::Invalid("This reminder does not repeat."))?;
+        if active {
+            tx.execute("UPDATE recurrences SET active=0 WHERE task_id=?1", [id])?;
+            tx.execute(
+                "UPDATE tasks SET status='stopped',snoozed_until=NULL,presented_at=NULL,escalation=0 WHERE id=?1",
+                [id],
+            )?;
+            tx.execute(
+                "INSERT INTO logs(task_id,action,at,escalation_level) VALUES (?1,'stopped',?2,?3)",
+                params![id, now, level],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn act<T: TimeZone>(
@@ -443,6 +482,90 @@ mod tests {
             window_start: None,
             window_end: None,
         }
+    }
+
+    #[test]
+    fn stopping_recurrences_preserves_history_across_restart() {
+        let dir = std::env::temp_dir().join(format!(
+            "petling-stop-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("reminders.sqlite3");
+        let mut e = Engine::open(&path).unwrap();
+        let scheduled = e.create(input("chore", "interval"), START, &Utc).unwrap();
+        let pending = e.create(input("chore", "interval"), START, &Utc).unwrap();
+        let snoozed = e.create(input("chore", "interval"), START, &Utc).unwrap();
+        let one_off = e
+            .create(input("chore", "one_off"), START + 60, &Utc)
+            .unwrap();
+        let daily = e
+            .create(
+                NewTask {
+                    minutes: None,
+                    time: Some(540),
+                    ..input("chore", "daily_time")
+                },
+                START,
+                &Utc,
+            )
+            .unwrap();
+        let due = e.tick(START + 60, &Utc, false).unwrap();
+        assert_eq!(due.recurring.len(), 4);
+        assert_eq!(
+            due.recurring
+                .iter()
+                .find(|task| task.id == pending)
+                .unwrap()
+                .due_at,
+            START + 120
+        );
+        e.act(scheduled, "done", None, START + 60, &Utc).unwrap();
+        e.act(snoozed, "snoozed", Some(5), START + 60, &Utc)
+            .unwrap();
+        assert!(e.stop_recurring(one_off, START + 61).is_err());
+        for id in [scheduled, pending, snoozed, daily] {
+            e.stop_recurring(id, START + 61).unwrap();
+            e.stop_recurring(id, START + 62).unwrap();
+        }
+        let now = e.snapshot(START + 62, &Utc).unwrap();
+        assert!(now.recurring.is_empty());
+        assert!(now.reminders.is_empty());
+        assert_eq!(
+            now.today.iter().map(|task| task.id).collect::<Vec<_>>(),
+            [one_off]
+        );
+        drop(e);
+
+        let mut e = Engine::open(&path).unwrap();
+        let later = e.tick(START + 172_800, &Utc, false).unwrap();
+        assert_eq!(
+            later
+                .reminders
+                .iter()
+                .map(|task| task.id)
+                .collect::<Vec<_>>(),
+            [one_off]
+        );
+        assert!(later.recurring.is_empty());
+        for (id, expected) in [
+            (scheduled, vec!["done", "stopped"]),
+            (pending, vec!["stopped"]),
+            (snoozed, vec!["snoozed", "stopped"]),
+            (daily, vec!["stopped"]),
+        ] {
+            let history =
+                e.0.prepare("SELECT action FROM logs WHERE task_id=?1 ORDER BY id")
+                    .unwrap()
+                    .query_map([id], |row| row.get::<_, String>(0))
+                    .unwrap()
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .unwrap();
+            assert_eq!(history, expected);
+        }
+        drop(e);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

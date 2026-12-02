@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { categories, hide, useSnapshot } from './api'
-import type { Kind, Settings, Snapshot } from './api'
+import type { Kind, Settings, Snapshot, Task } from './api'
 import { clockMinutes, parseSchedule, timeInput } from './schedule'
 
 function Panel({ variant, title, children }: { variant: string; title: string; children: ReactNode }) {
@@ -116,8 +116,47 @@ function TimeRange({ legend, start, end, setStart, setEnd, hint }: {
 export function Preferences() {
   const { data, loaded, error } = useSnapshot()
   return <Panel variant="preferences" title="Preferences">
-    {loaded ? <PreferencesForm initial={data.settings} /> : <p className="hint">{error || 'Loading preferences…'}</p>}
+    {loaded ? <><PreferencesForm initial={data.settings} /><RecurringReminders tasks={data.recurring} /></> : <p className="hint">{error || 'Loading preferences…'}</p>}
   </Panel>
+}
+
+function RecurringReminders({ tasks }: { tasks: Task[] }) {
+  const [confirmId, setConfirmId] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function stop(id: number) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await invoke('stop_recurring', { id })
+      setConfirmId(null)
+    } catch (error) {
+      setError(String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="preference-group recurring-manager" aria-labelledby="recurring-heading">
+    <h2 id="recurring-heading">Recurring reminders</h2>
+    {!tasks.length && <p className="hint">No active repeating reminders.</p>}
+    {tasks.map(task => <div className="repeat-row" key={task.id}>
+      <div className="repeat-details">
+        <strong>{task.title}</strong>
+        <small className="hint">Next scheduled repeat · {new Date(task.dueAt * 1000).toLocaleString()}</small>
+      </div>
+      {confirmId === task.id ? <div className="repeat-actions">
+        <button type="button" className="stop-repeat" disabled={busy} onClick={() => void stop(task.id)}>Confirm stop</button>
+        <button type="button" disabled={busy} onClick={() => setConfirmId(null)}>Cancel</button>
+      </div> : <button type="button" className="stop-repeat" disabled={busy} onClick={() => {
+        setConfirmId(task.id)
+        setError('')
+      }}>Stop repeating</button>}
+    </div>)}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>
 }
 
 function PreferencesForm({ initial }: { initial: Settings }) {

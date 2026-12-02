@@ -19,6 +19,7 @@ export function Pet() {
   const [busy, setBusy] = useState(false)
   const [index, setIndex] = useState(0)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
+  const [stopId, setStopId] = useState<number | null>(null)
   const surface = useRef<HTMLElement>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean; start: Promise<boolean>; move?: Promise<void> } | null>(null)
   const timer = useRef<number>(0)
@@ -65,10 +66,13 @@ export function Pet() {
     }
   }, [])
 
-  useEffect(() => { setSnoozeOpen(false) }, [current?.id, panel])
+  useEffect(() => {
+    setSnoozeOpen(false)
+    setStopId(null)
+  }, [current?.id, panel])
   useEffect(() => { if (level === 3) setView(null) }, [level])
 
-  async function action(task: Task, command: 'complete' | 'snooze' | 'dismiss', minutes?: number) {
+  async function action(task: Task, command: 'complete' | 'snooze' | 'dismiss' | 'stop_recurring', minutes?: number) {
     if (busy) return
     setBusy(true)
     try {
@@ -150,6 +154,13 @@ export function Pet() {
           <button className="primary" disabled={busy} onClick={() => void action(current, 'complete')}>✓ Done</button>
           <button disabled={busy} onClick={() => setSnoozeOpen(true)}>Snooze</button>
           <button disabled={busy} onClick={() => void action(current, 'dismiss')}>Dismiss</button>
+        </div>}
+        {data.recurring.some(task => task.id === current.id) && <div className="repeat-actions">
+          <button className="text-button stop-repeat" disabled={busy} onClick={() => {
+            if (stopId === current.id) void action(current, 'stop_recurring')
+            else setStopId(current.id)
+          }}>{stopId === current.id ? 'Confirm stop repeating' : 'Stop repeating'}</button>
+          {stopId === current.id && <button className="text-button" disabled={busy} onClick={() => setStopId(null)}>Cancel</button>}
         </div>}
         {data.reminders.length > 1 && <button className="text-button next" onClick={() => setIndex(((data.reminders.indexOf(current) + 1) % data.reminders.length))}>
           Next reminder · {data.reminders.indexOf(current) + 1}/{data.reminders.length}

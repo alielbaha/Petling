@@ -335,6 +335,18 @@ fn dismiss(app: AppHandle, id: i64) -> Reply<Snapshot> {
     act(app, id, "dismissed", None)
 }
 
+#[tauri::command]
+fn stop_recurring(app: AppHandle, id: i64) -> Reply<Snapshot> {
+    let result = update(&app, |engine, at| {
+        engine.stop_recurring(id, at).map_err(str_error)
+    })?;
+    let _ = app.emit(
+        "reminder:changed",
+        serde_json::json!({"id": id, "status": "stopped"}),
+    );
+    Ok(result)
+}
+
 #[cfg(target_os = "linux")]
 fn set_autostart(app: &AppHandle, enabled: bool) -> Reply<()> {
     let directory = app
@@ -741,6 +753,7 @@ fn main() {
             complete,
             snooze,
             dismiss,
+            stop_recurring,
             save_settings,
             set_quiet_hours,
             pause_reminders,

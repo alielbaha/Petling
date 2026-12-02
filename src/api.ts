@@ -30,6 +30,7 @@ export interface Task {
 export interface Snapshot {
   reminders: Task[]
   today: Task[]
+  recurring: Task[]
   settings: Settings
 }
 
@@ -39,7 +40,7 @@ export const defaults: Settings = {
 }
 
 export function useSnapshot() {
-  const [data, setData] = useState<Snapshot>({ reminders: [], today: [], settings: defaults })
+  const [data, setData] = useState<Snapshot>({ reminders: [], today: [], recurring: [], settings: defaults })
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
