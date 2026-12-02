@@ -4,7 +4,9 @@
 | --- | --- |
 | Desktop shell | Tauri v2 |
 | Interface | React and TypeScript |
-| Animation | Lottie fallback for the placeholder vector pet, with React selecting states |
+| Animation | React-driven CSS poses for the placeholder vector pet and Lottie confetti (fallback to Rive) |
 | Storage | SQLite through bundled rusqlite |
 | Scheduler | Rust background worker with a 20-second tick |
 | Delivery | Pet bubble with system notification fallback |
+
+Linux uses a native input region for the interactive parts of the pet window. The other desktop targets use the same frontend geometry with native cursor hit-testing so the window can recover input when a pointer moves back onto the pet.

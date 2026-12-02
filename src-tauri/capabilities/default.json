@@ -1,0 +1,6 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "petling-windows",
+  "windows": ["pet", "quickadd", "settings"],
+  "permissions": ["core:default"]
+}

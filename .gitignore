@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+*.sqlite3*
+
+/src-tauri/gen/
+
+/installers/
