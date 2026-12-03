@@ -9,6 +9,7 @@ import { Character, Confetti } from './Character'
 import type { Pose } from './Character'
 
 const dueTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const dueDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 export function Pet() {
   const { data, loaded, error, setError } = useSnapshot()
@@ -25,6 +26,7 @@ export function Pet() {
   const timer = useRef<number>(0)
   const current = data.reminders[index] ?? data.reminders[0]
   const level = current?.escalationLevel ?? 0
+  const listedTasks = [...data.today, ...data.upcoming]
   const pose: Pose = dragging ? 'dragging' : celebrating ? 'celebrate' : level === 2 ? 'insist' :
     level === 1 ? 'nudge' : data.settings.paused ? 'sleepy' : hover ? 'attentive' : 'idle'
   const panel = error ? 'error' : view === 'today' ? 'today' :
@@ -136,14 +138,14 @@ export function Pet() {
   }
 
   return <main ref={surface} className="pet-stage" data-pose={pose} data-reduced={data.settings.reducedMotion}>
-    {panel && <section data-hit="rectangle" className={'bubble ' + (level === 2 ? 'insist-bubble' : '')} aria-label={panel === 'today' ? "Today's reminders" : 'Reminder'}>
+    {panel && <section data-hit="rectangle" className={'bubble ' + (level === 2 ? 'insist-bubble' : '')} aria-label={panel === 'today' ? 'Scheduled reminders' : 'Reminder'}>
       {panel === 'error' ? <>
         <div className="bubble-heading"><span className="tag warning">Petling</span><button className="icon-button" onClick={() => setError('')} aria-label="Close error">×</button></div>
         <p role="alert" className="bubble-error">{error}</p>
       </> : panel === 'reminder' && current ? <>
         <div className="bubble-heading">
           <span className={'tag ' + (current.critical ? 'warning' : '')}><i />{current.critical ? 'Critical deadline' : categories[current.kind]}</span>
-          <button className="icon-button" onClick={() => setView('today')} title="Today's reminders" aria-label="Today's reminders">☰</button>
+          <button className="icon-button" onClick={() => setView('today')} title="Scheduled reminders" aria-label="Scheduled reminders">☰</button>
         </div>
         <h1 title={current.title}>{current.title}</h1>
         {current.notes && <p className="bubble-note" title={current.notes}>{current.notes}</p>}
@@ -167,10 +169,13 @@ export function Pet() {
         </button>}
         {level === 3 && <button className="text-button next" onClick={() => setView(null)}>Back to badge</button>}
       </> : <>
-        <div className="bubble-heading"><span className="tag"><i />Today</span><button className="icon-button" aria-label={current ? 'Back to reminder' : 'Close today'} onClick={() => setView(current ? 'reminder' : null)}>×</button></div>
-        {data.today.length ? <ul className="today-list">
-          {data.today.map(task => <li key={task.id}><span title={task.title}>{task.title}</span><time>{dueTime.format(task.dueAt * 1000)}</time></li>)}
-        </ul> : <p className="empty">No reminders today.</p>}
+        <div className="bubble-heading"><span className="tag"><i />{data.upcoming.length ? 'Schedule' : 'Today'}</span><button className="icon-button" aria-label={current ? 'Back to reminder' : 'Close schedule'} onClick={() => setView(current ? 'reminder' : null)}>×</button></div>
+        {listedTasks.length ? <ul className="today-list">
+          {listedTasks.map((task, index) => <li key={task.id}>
+            <span title={task.title}>{task.title}</span>
+            <time>{(index < data.today.length ? dueTime : dueDate).format(task.dueAt * 1000)}</time>
+          </li>)}
+        </ul> : <p className="empty">No scheduled reminders.</p>}
         <div className="actions">
           <button className="primary" onClick={() => openPanel('quickadd')}>＋ Quick add</button>
           <button onClick={() => openPanel('settings')}>Preferences</button>
@@ -180,7 +185,7 @@ export function Pet() {
     {data.settings.focus && !panel && <button className="focus-pin" data-hit="rectangle" title={data.settings.focus} onClick={() => openPanel('settings')}><i />{data.settings.focus}</button>}
     {loaded && <div className="character-anchor">
       <div className="pet-shadow" />
-      <button type="button" className="character" data-hit="ellipse" tabIndex={-1} aria-label="Petling, today's reminders"
+      <button type="button" className="character" data-hit="ellipse" tabIndex={-1} aria-label="Petling, scheduled reminders"
         style={{ width: 94 * scale, height: 78 * scale }}
         onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
         onPointerDown={down} onPointerMove={move}

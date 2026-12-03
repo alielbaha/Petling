@@ -83,6 +83,7 @@ pub struct Task {
 pub struct Snapshot {
     pub reminders: Vec<Task>,
     pub today: Vec<Task>,
+    pub upcoming: Vec<Task>,
     pub recurring: Vec<Task>,
     pub settings: Settings,
 }
@@ -348,12 +349,16 @@ impl Engine {
         let settings = self.settings()?;
         let today = tz.timestamp_opt(now, 0).single().unwrap().date_naive();
         let tomorrow = local_at(today.checked_add_days(Days::new(1)).unwrap(), 0, tz);
-        let mut upcoming = self.0.prepare("SELECT id,title,notes,kind,critical,COALESCE(snoozed_until,due_at),escalation
-            FROM tasks WHERE status IN ('scheduled','pending','snoozed') AND COALESCE(snoozed_until,due_at)<?1
-            ORDER BY COALESCE(snoozed_until,due_at),id")?;
-        let today = upcoming
-            .query_map([tomorrow], task)?
+        let mut upcoming = self.0.prepare(
+            "SELECT id,title,notes,kind,critical,COALESCE(snoozed_until,due_at),escalation
+            FROM tasks WHERE status IN ('scheduled','pending','snoozed')
+            ORDER BY COALESCE(snoozed_until,due_at),id",
+        )?;
+        let mut upcoming = upcoming
+            .query_map([], task)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        let upcoming_start = upcoming.partition_point(|task| task.due_at < tomorrow);
+        let today = upcoming.drain(..upcoming_start).collect();
         let reminders = if settings.paused {
             Vec::new()
         } else {
@@ -376,6 +381,7 @@ impl Engine {
         Ok(Snapshot {
             reminders,
             today,
+            upcoming,
             recurring,
             settings,
         })
@@ -482,6 +488,82 @@ mod tests {
             window_start: None,
             window_end: None,
         }
+    }
+
+    #[test]
+    fn clock_schedules_after_their_time_are_visible_for_tomorrow() {
+        let mut engine = Engine::open(":memory:").unwrap();
+        let now = Paris
+            .with_ymd_and_hms(2026, 12, 3, 10, 0, 0)
+            .unwrap()
+            .timestamp();
+        let tomorrow_at_nine = Paris
+            .with_ymd_and_hms(2026, 12, 4, 9, 0, 0)
+            .unwrap()
+            .timestamp();
+        let one_off = engine
+            .create(
+                NewTask {
+                    minutes: None,
+                    time: Some(540),
+                    ..input("chore", "one_off")
+                },
+                now,
+                &Paris,
+            )
+            .unwrap();
+        let daily = engine
+            .create(
+                NewTask {
+                    minutes: None,
+                    time: Some(540),
+                    ..input("chore", "daily_time")
+                },
+                now,
+                &Paris,
+            )
+            .unwrap();
+        let relative = engine
+            .create(input("chore", "one_off"), now, &Paris)
+            .unwrap();
+        let interval = engine
+            .create(input("chore", "interval"), now, &Paris)
+            .unwrap();
+
+        let snapshot = engine.snapshot(now, &Paris).unwrap();
+        assert_eq!(
+            snapshot
+                .today
+                .iter()
+                .map(|task| task.id)
+                .collect::<Vec<_>>(),
+            [relative, interval]
+        );
+        assert_eq!(
+            snapshot
+                .upcoming
+                .iter()
+                .map(|task| (task.id, task.due_at))
+                .collect::<Vec<_>>(),
+            [(one_off, tomorrow_at_nine), (daily, tomorrow_at_nine)]
+        );
+
+        let midnight = Paris
+            .with_ymd_and_hms(2026, 12, 4, 0, 0, 0)
+            .unwrap()
+            .timestamp();
+        let snapshot = engine.snapshot(midnight, &Paris).unwrap();
+        assert!(snapshot.upcoming.is_empty());
+        assert!(snapshot.today.iter().any(|task| task.id == one_off));
+
+        let early = engine.tick(tomorrow_at_nine - 1, &Paris, false).unwrap();
+        assert!(early
+            .reminders
+            .iter()
+            .all(|task| task.id != one_off && task.id != daily));
+        let due = engine.tick(tomorrow_at_nine, &Paris, false).unwrap();
+        assert!(due.reminders.iter().any(|task| task.id == one_off));
+        assert!(due.reminders.iter().any(|task| task.id == daily));
     }
 
     #[test]
