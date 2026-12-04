@@ -6,6 +6,7 @@ A floating desktop companion for local reminders. Petling lives in its tray and 
 
 - Press **Alt+Space** or choose **Quick add** from the tray. Enter a title and a time such as `9am`, `in 20 min`, `every 45 min` or `daily at 9am`.
 - Click Petling for today's reminders. Drag the character to move it. Choose **Done**, **Snooze** or **Dismiss** from the reminder bubble.
+- To remove a reminder before it fires, open **Preferences → One-time reminders** and choose **Delete**, then **Confirm delete**. For repeating reminders, use **Preferences → Recurring reminders → Stop repeating**.
 - Open **Preferences** for quiet hours, work hours, the current focus pin, pet size, reduced motion, reminder chime or launch on login.
 - Hide the pet from the tray or close the pet window to hide it. The scheduler keeps running. **Quit Petling** stops it.
 

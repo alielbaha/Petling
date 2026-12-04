@@ -336,6 +336,18 @@ fn dismiss(app: AppHandle, id: i64) -> Reply<Snapshot> {
 }
 
 #[tauri::command]
+fn delete_one_off(app: AppHandle, id: i64) -> Reply<Snapshot> {
+    let result = update(&app, |engine, at| {
+        engine.delete_one_off(id, at).map_err(str_error)
+    })?;
+    let _ = app.emit(
+        "reminder:changed",
+        serde_json::json!({"id": id, "status": "deleted"}),
+    );
+    Ok(result)
+}
+
+#[tauri::command]
 fn stop_recurring(app: AppHandle, id: i64) -> Reply<Snapshot> {
     let result = update(&app, |engine, at| {
         engine.stop_recurring(id, at).map_err(str_error)
@@ -753,6 +765,7 @@ fn main() {
             complete,
             snooze,
             dismiss,
+            delete_one_off,
             stop_recurring,
             save_settings,
             set_quiet_hours,
