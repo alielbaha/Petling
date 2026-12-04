@@ -1,28 +1,67 @@
 # Petling
 
-A floating desktop companion for local reminders. Petling lives in its tray and in a small transparent window. The SQLite database stays on the computer.
+**A little desktop pet for things you don't want to forget.**
 
-## Use it
+Give Petling a task and a time. It keeps you company on your desktop, then hops when there's something to remember. Your reminders, preferences, and action history stay on your computer in SQLite.
 
-- Press **Alt+Space** or choose **Quick add** from the tray. Enter a title and a time such as `9am`, `in 20 min`, `every 45 min` or `daily at 9am`.
-- Click Petling for today's reminders. Drag the character to move it. Choose **Done**, **Snooze** or **Dismiss** from the reminder bubble.
-- To remove a reminder before it fires, open **Preferences → One-time reminders** and choose **Delete**, then **Confirm delete**. For repeating reminders, use **Preferences → Recurring reminders → Stop repeating**.
-- Open **Preferences** for quiet hours, work hours, the current focus pin, pet size, reduced motion, reminder chime or launch on login.
-- Hide the pet from the tray or close the pet window to hide it. The scheduler keeps running. **Quit Petling** stops it.
+[See how it works](#from-quick-add-to-confetti) · [Install Petling](#installation)
 
-An unhandled reminder nudges at first, moves Petling to the top center after two minutes, then settles into a badge after five minutes. Reduced motion keeps the pet in place. A hidden pet uses your operating system's notification service.
+## From Quick add to confetti
 
-## Build and test
+![Illustration: enter “Water the basil” and “in 20 min” in Quick add. When it’s due, Petling hops and opens a reminder. Choosing Done triggers confetti.](docs/media/quick-add-to-done.gif)
 
-Install a current stable Rust toolchain, Node 22 or later and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system.
+1. Press **Alt + Space**, or choose **Quick add** from the tray.
+2. Enter a title and a time. Try `in 20 min` for the basil, `9am` for the next 9 a.m., `every 45 min` for a stretch break, or `daily at 9am` for a morning routine. In **More options**, you can set weekdays for daily reminders or a delivery window for repeats.
+3. When it fires, pick **Done** to complete it, **Snooze** to hear about it later, or **Dismiss** to acknowledge it without marking it done.
+
+Click Petling to see today's reminders and later ones. Drag it to a spot on your desktop where it won't cover your work.
+
+## When you don't answer the first nudge
+
+![Illustration: Petling hops when a reminder is due, moves to the top center after two unhandled minutes, then goes back to its usual spot with a pending badge after five minutes.](docs/media/reminder-stages.gif)
+
+| Time since the alert | What Petling does |
+| --- | --- |
+| **Just due** | Hops and opens the reminder with its actions. |
+| **2 minutes** | Moves to the top center and grows a little. |
+| **5 minutes** | Returns to its usual spot with a badge. Click the badge to reopen the reminder. |
+
+The animations are illustrations, with the waiting time shortened. Enable **Reduced motion** in Preferences to keep Petling in place.
+
+## Make it yours
+
+- **Added the wrong reminder?** Go to **Preferences → One-time reminders → Delete**, then confirm. For a repeating reminder, use **Preferences → Recurring reminders → Stop repeating**. Snoozing or dismissing a repeat does not stop its future alerts.
+- **Need some quiet?** Set quiet hours, pause reminders, or turn off the chime. Critical deadlines can still give a first nudge during quiet hours. Reminders in the **Periodic** category can also wait until you're active and within work hours.
+- **Want more desk space?** Hide Petling from the tray or close its window. While hidden, it keeps scheduling and uses system notifications. Use **Quit Petling** in the tray to stop it entirely.
+
+See [QA.md](QA.md) for desktop test coverage and [SPEC.md](SPEC.md) for scheduling details.
+
+## Installation
+
+[Petling v0.1.0](https://github.com/alielbaha/Petling/releases/tag/v0.1.0) has source archives only, not ready-to-run installers. Build from the repository's current default branch to get the features shown here, including one-time reminder deletion.
+
+### 1. Set up and get the source
+
+Install Git, Node.js **22.12+** (or a later supported LTS), stable Rust, and the [Tauri v2 prerequisites for your operating system](https://v2.tauri.app/start/prerequisites/). On Windows, these include the Microsoft C++ build tools and WebView2.
 
 ```sh
+git clone https://github.com/alielbaha/Petling.git
+cd Petling
 npm ci
-npm test
-cargo test --manifest-path engine/Cargo.toml
-npm run tauri dev
 ```
 
-On Debian, `npm run tauri build -- --bundles deb` creates an installer under `src-tauri/target/release/bundle/deb` unless you set a different Cargo target directory. Open **Petling** from the desktop launcher after installing it. Linux desktop QA used X11 with a StatusNotifier tray and a desktop notification service. If the window manager already owns **Alt+Space**, use **Quick add** in the tray.
+### 2. Build and install on your desktop
 
-The default build has no updater feed. A release publisher can set `plugins.updater.pubkey` and HTTPS `plugins.updater.endpoints` in a Tauri release configuration, enable `bundle.createUpdaterArtifacts`, then build and publish signed artifacts and their manifest. Keep the signing key out of source control. The app checks for updates when explicitly requested in Preferences.
+Run the command for your OS from the `Petling` folder. The paths below assume the default Cargo target directory.
+
+| OS | Build | Install and open |
+| --- | --- | --- |
+| **Windows** | `npm run tauri build -- --bundles nsis` | Run the `-setup.exe` in `src-tauri/target/release/bundle/nsis/`, then open **Petling** from Start. See the [Tauri Windows installer guide](https://v2.tauri.app/distribute/windows-installer/). |
+| **Debian / Ubuntu** | `npm run tauri build -- --bundles deb` | In `src-tauri/target/release/bundle/deb/`, install the generated package with `sudo apt install ./*.deb` if it is the only package in that folder. Open **Petling** from your app launcher. |
+| **macOS** | `npm run tauri build -- --bundles app` | Move **Petling.app** from `src-tauri/target/release/bundle/macos/` to **Applications**, then open it. |
+
+Native desktop QA is documented for Debian 13 on X11 with a system tray and notification service. See [QA.md](QA.md) for Windows, macOS, and Wayland verification status. If your window manager already uses **Alt + Space**, open **Quick add** from the tray instead.
+
+### 3. Try a first reminder
+
+Choose **Quick add** from the tray and make a test reminder for `in 1 min`. If you'd rather run from source without installing a package, use `npm run tauri dev` from the same folder.
