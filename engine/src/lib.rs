@@ -387,6 +387,38 @@ impl Engine {
         })
     }
 
+    pub fn delete_one_off(&mut self, id: i64, now: i64) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let (status, level) = tx
+            .query_row(
+                "SELECT t.status,t.escalation FROM tasks t JOIN recurrences r ON r.task_id=t.id
+                 WHERE t.id=?1 AND r.type='one_off'",
+                [id],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, u8>(1)?)),
+            )
+            .optional()?
+            .ok_or(Error::Invalid("This is not a one-time reminder."))?;
+        match status.as_str() {
+            "scheduled" | "pending" | "snoozed" => {
+                tx.execute("UPDATE recurrences SET active=0 WHERE task_id=?1", [id])?;
+                tx.execute(
+                    "UPDATE tasks SET status='deleted',snoozed_until=NULL,presented_at=NULL,escalation=0 WHERE id=?1",
+                    [id],
+                )?;
+                tx.execute(
+                    "INSERT INTO logs(task_id,action,at,escalation_level) VALUES (?1,'deleted',?2,?3)",
+                    params![id, now, level],
+                )?;
+            }
+            "deleted" => {}
+            _ => return Err(Error::Invalid("This reminder has already been handled.")),
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn stop_recurring(&mut self, id: i64, now: i64) -> Result<()> {
         let tx = self
             .0
@@ -564,6 +596,68 @@ mod tests {
         let due = engine.tick(tomorrow_at_nine, &Paris, false).unwrap();
         assert!(due.reminders.iter().any(|task| task.id == one_off));
         assert!(due.reminders.iter().any(|task| task.id == daily));
+    }
+
+    #[test]
+    fn deleting_one_time_reminders_cancels_all_active_states_across_restart() {
+        let dir = std::env::temp_dir().join(format!(
+            "petling-delete-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("reminders.sqlite3");
+        let mut e = Engine::open(&path).unwrap();
+        let future = e
+            .create(
+                NewTask {
+                    minutes: Some(1440),
+                    ..input("chore", "one_off")
+                },
+                START,
+                &Utc,
+            )
+            .unwrap();
+        let pending = e.create(input("chore", "one_off"), START, &Utc).unwrap();
+        let snoozed = e.create(input("chore", "one_off"), START, &Utc).unwrap();
+        let other = e.create(input("chore", "one_off"), START, &Utc).unwrap();
+        let repeating = e.create(input("chore", "interval"), START, &Utc).unwrap();
+        let due = e.tick(START + 60, &Utc, false).unwrap();
+        assert!(due.upcoming.iter().any(|task| task.id == future));
+        assert!(due.reminders.iter().any(|task| task.id == pending));
+        e.act(snoozed, "snoozed", Some(5), START + 60, &Utc)
+            .unwrap();
+        assert!(e.delete_one_off(repeating, START + 61).is_err());
+        for id in [future, pending, snoozed] {
+            e.delete_one_off(id, START + 61).unwrap();
+            e.delete_one_off(id, START + 62).unwrap();
+        }
+        let deleted = [future, pending, snoozed];
+        let check = |snapshot: Snapshot| {
+            for list in [snapshot.today, snapshot.upcoming, snapshot.reminders] {
+                assert!(list.iter().all(|task| !deleted.contains(&task.id)));
+            }
+            assert_eq!(snapshot.recurring[0].id, repeating);
+        };
+        check(e.snapshot(START + 62, &Utc).unwrap());
+        drop(e);
+
+        let mut e = Engine::open(&path).unwrap();
+        let later = e.tick(START + 172_800, &Utc, false).unwrap();
+        assert!(later.reminders.iter().any(|task| task.id == other));
+        check(later);
+        for id in deleted {
+            let deletes: i64 =
+                e.0.query_row(
+                    "SELECT count(*) FROM logs WHERE task_id=?1 AND action='deleted'",
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(deletes, 1);
+        }
+        drop(e);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -115,22 +115,29 @@ function TimeRange({ legend, start, end, setStart, setEnd, hint }: {
 
 export function Preferences() {
   const { data, loaded, error } = useSnapshot()
+  const repeatingIds = new Set(data.recurring.map(task => task.id))
+  const oneTime = [...data.today, ...data.upcoming].filter(task => !repeatingIds.has(task.id))
   return <Panel variant="preferences" title="Preferences">
-    {loaded ? <><PreferencesForm initial={data.settings} /><RecurringReminders tasks={data.recurring} /></> : <p className="hint">{error || 'Loading preferences…'}</p>}
+    {loaded ? <>
+      <PreferencesForm initial={data.settings} />
+      <ReminderManager tasks={oneTime} />
+      <ReminderManager tasks={data.recurring} repeating />
+    </> : <p className="hint">{error || 'Loading preferences…'}</p>}
   </Panel>
 }
 
-function RecurringReminders({ tasks }: { tasks: Task[] }) {
+function ReminderManager({ tasks, repeating = false }: { tasks: Task[]; repeating?: boolean }) {
+  const headingId = repeating ? 'recurring-heading' : 'one-time-heading'
   const [confirmId, setConfirmId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  async function stop(id: number) {
+  async function remove(id: number) {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      await invoke('stop_recurring', { id })
+      await invoke(repeating ? 'stop_recurring' : 'delete_one_off', { id })
       setConfirmId(null)
     } catch (error) {
       setError(String(error))
@@ -139,21 +146,23 @@ function RecurringReminders({ tasks }: { tasks: Task[] }) {
     }
   }
 
-  return <section className="preference-group recurring-manager" aria-labelledby="recurring-heading">
-    <h2 id="recurring-heading">Recurring reminders</h2>
-    {!tasks.length && <p className="hint">No active repeating reminders.</p>}
+  return <section className="preference-group recurring-manager" aria-labelledby={headingId}>
+    <h2 id={headingId}>{repeating ? 'Recurring reminders' : 'One-time reminders'}</h2>
+    {!tasks.length && <p className="hint">{repeating ? 'No active repeating reminders.' : 'No active one-time reminders.'}</p>}
     {tasks.map(task => <div className="repeat-row" key={task.id}>
       <div className="repeat-details">
         <strong>{task.title}</strong>
-        <small className="hint">Next scheduled repeat · {new Date(task.dueAt * 1000).toLocaleString()}</small>
+        <small className="hint">{repeating ? 'Next scheduled repeat' : 'Due'} · {new Date(task.dueAt * 1000).toLocaleString()}</small>
       </div>
       {confirmId === task.id ? <div className="repeat-actions">
-        <button type="button" className="stop-repeat" disabled={busy} onClick={() => void stop(task.id)}>Confirm stop</button>
+        <button type="button" className="stop-repeat" disabled={busy} onClick={() => void remove(task.id)}>{repeating ? 'Confirm stop' : 'Confirm delete'}</button>
         <button type="button" disabled={busy} onClick={() => setConfirmId(null)}>Cancel</button>
-      </div> : <button type="button" className="stop-repeat" disabled={busy} onClick={() => {
-        setConfirmId(task.id)
-        setError('')
-      }}>Stop repeating</button>}
+      </div> : <button type="button" className="stop-repeat" disabled={busy}
+        aria-label={repeating ? `Stop repeating: ${task.title}` : `Delete reminder: ${task.title}`}
+        onClick={() => {
+          setConfirmId(task.id)
+          setError('')
+        }}>{repeating ? 'Stop repeating' : 'Delete'}</button>}
     </div>)}
     {error && <p className="form-error" role="alert">{error}</p>}
   </section>
