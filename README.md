@@ -4,7 +4,13 @@
 
 Give Petling a task and a time. It keeps you company on your desktop, then hops when there's something to remember. Your reminders, preferences, and action history stay on your computer in SQLite.
 
-[See how it works](#from-quick-add-to-confetti) · [Install Petling](#installation)
+[See Petling’s moves](#the-move-book) · [See how it works](#from-quick-add-to-confetti) · [Install Petling](#installation)
+
+## The move book
+
+![Petling breathes, blinks and glances, perks up on hover, tilts when dragged, hops for a reminder, grows and waves, returns with a pulsing badge, rests with sleepy eyes when paused, and celebrates with confetti.](docs/media/petling-motion-showcase.gif)
+
+A little smile when you hover, a wobble when you drag it, and confetti when you tick something off. This illustrated reel shows all seven pet poses, plus the pulsing reminder badge. The long waits are sped up.
 
 ## From Quick add to confetti
 
