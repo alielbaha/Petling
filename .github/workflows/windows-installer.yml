@@ -1,0 +1,46 @@
+name: Windows installer
+
+on:
+  push:
+    branches:
+      - 'release/**'
+    paths:
+      - '.github/workflows/windows-installer.yml'
+      - '.github/scripts/test-windows-installer.ps1'
+      - 'engine/**'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'package*.json'
+      - 'index.html'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run frontend tests
+        run: npm test
+      - name: Run reminder engine tests
+        run: cargo test --locked --manifest-path engine/Cargo.toml
+      - name: Build the x64 NSIS installer
+        run: npm run tauri build -- --bundles nsis --target x86_64-pc-windows-msvc -- --locked
+      - name: Smoke-test the installed app on Windows
+        shell: powershell
+        run: .github/scripts/test-windows-installer.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: petling-windows-x64-installer
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
