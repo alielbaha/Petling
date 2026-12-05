@@ -44,7 +44,9 @@ See [QA.md](QA.md) for desktop test coverage and [SPEC.md](SPEC.md) for scheduli
 
 ## Installation
 
-[Petling v0.1.0](https://github.com/alielbaha/Petling/releases/tag/v0.1.0) has source archives only, not ready-to-run installers. Build from the repository's current default branch to get the features shown here, including one-time reminder deletion.
+**Windows x64:** Download the `-setup.exe` from the [Petling v0.1.1 release](https://github.com/alielbaha/Petling/releases/tag/v0.1.1), run it, then open **Petling** from the Start menu.
+
+Follow the steps below to build Petling from source on Windows, Debian, Ubuntu, or macOS.
 
 ### 1. Set up and get the source
 

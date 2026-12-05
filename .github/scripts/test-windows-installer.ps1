@@ -112,8 +112,9 @@ try {
     } | Out-Null
     Write-Host 'Saved a one-time reminder from Quick add.'
 
-    Wait-For 'the due reminder on the desktop' { Find-NamedChild $pet $reminder } 90 | Out-Null
-    $done = Wait-For 'the Done button' { Find-Control $pet $button '*Done' }
+    $done = Wait-For 'the due reminder with its Done button' {
+        if (Find-NamedChild $pet $reminder) { Find-Control $pet $button '*Done' }
+    } 90
     Click-Control $done
     Wait-For 'the completed reminder to close' { !(Find-NamedChild $pet $reminder) } | Out-Null
     Write-Host 'The reminder fired and was completed.'
