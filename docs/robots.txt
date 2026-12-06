@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://alielbaha.github.io/Petling/sitemap.xml
